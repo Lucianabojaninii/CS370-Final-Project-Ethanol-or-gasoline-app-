@@ -1,6 +1,7 @@
 # Ethanol or gasoline? Interactive dashboard for our CS370 project
 # Run locally with:  streamlit run app.py
 import pandas as pd
+import matplotlib.pyplot as plt
 import streamlit as st
 
 st.set_page_config(page_title="Ethanol or gasoline?", layout="wide")
@@ -58,7 +59,7 @@ c1, c2, c3, c4 = st.columns(4)
 c1.metric("Test visits", f"{len(t):,}")
 c2.metric("Turning points", f"{turning.sum():,}")
 c3.metric(f"Accuracy: {chosen_model}", f"{accuracy(col):.1%}",
-          f"{(accuracy(col) - accuracy('pred_prev')) * 100:+.1f} pts vs. repeat-last rule")
+          f"{(accuracy(col) - accuracy('pred_prev')) * 100:+.1f} pts vs. repeat-last rule", delta_color="off")
 c4.metric("Turning points caught", f"{turning_caught(col):.1%}", "repeat-last rule: 0%", delta_color="off")
 
 # ---------- Tabs ----------
@@ -66,14 +67,26 @@ tab1, tab2, tab3, tab4 = st.tabs(["Market over time", "Model vs. rule", "Switch 
 
 with tab1:
     st.subheader("Share of visits where ethanol was the better buy, by week")
-    weekly = (h.groupby(pd.Grouper(key="date", freq="W"))["ethanol_better"].mean() * 100).rename("% ethanol better")
-    st.line_chart(weekly)
+    weekly = h.groupby(pd.Grouper(key="date", freq="W"))["ethanol_better"].mean() * 100
+    fig, ax = plt.subplots(figsize=(10, 4))
+    ax.plot(weekly.index, weekly.values, color="seagreen", marker="o")
+    ax.axvline(pd.Timestamp("2026-05-01"), color="gray", linestyle="--", label="Start of test period (May)")
+    ax.set_ylim(0, 100)
+    ax.set_ylabel("% of visits")
+    ax.legend()
+    st.pyplot(fig)
     st.caption("Training months: January–April. Test months: May–June. "
                "The share rises as the sugarcane harvest begins.")
 
     st.subheader("Ethanol ÷ gasoline price ratio (each visit)")
-    ratio_bins = pd.cut(h["ratio"], bins=[i / 100 for i in range(45, 101, 2)])
-    st.bar_chart(ratio_bins.value_counts().sort_index().rename(lambda b: f"{b.left:.2f}"))
+    fig, ax = plt.subplots(figsize=(10, 4))
+    ax.hist(h["ratio"], bins=60, color="seagreen")
+    ax.axvline(0.70, color="red", linestyle="--", label="70% rule")
+    ax.axvline(0.75, color="orange", linestyle="--", label="75% alternative")
+    ax.set_xlabel("Ratio")
+    ax.set_ylabel("Number of visits")
+    ax.legend()
+    st.pyplot(fig)
     st.caption("Many stations sit just above 0.70, so small price changes flip the answer.")
 
 with tab2:
@@ -106,5 +119,11 @@ with tab4:
     by_state = (t.groupby("state")[["model_saving", "rule_saving"]].sum()
                   .assign(extra=lambda d: d["model_saving"] - d["rule_saving"])["extra"]
                   .sort_values(ascending=False))
-    st.bar_chart(by_state)
+    fig, ax = plt.subplots(figsize=(10, 4))
+    colors = ["seagreen" if v >= 0 else "indianred" for v in by_state.values]
+    ax.bar(by_state.index, by_state.values, color=colors)
+    ax.axhline(0, color="black", linewidth=1)
+    ax.set_ylabel("R$")
+    st.pyplot(fig)
     st.caption("Positive = the model saved drivers more than repeating last week's answer.")
+
